@@ -49,6 +49,7 @@ projet_multicam/
 ├── comparatif_reseau.py   compare les 3 modes du serveur
 │
 ├── rapport.py             statistiques et CSV (utilisé par les deux comparatifs)
+├── profil_etapes.py       temps de chaque étape (lecture, détection, analyse)
 ├── bilan.py               regroupe tous les CSV de resultats/ en un tableau
 ├── demo_section_critique.py   démonstration : compteur partagé sans / avec verrou
 └── tests/test_projet.py   tests unittest
@@ -116,33 +117,41 @@ un seul `recv()` peut ne rendre qu'un morceau de l'image.
 - Les comparatifs vérifient que les totaux sont **identiques** dans les trois modes : cela confirme que le verrou fonctionne.
 
 ## Résultats
-Médianes de 3 répétitions (5 pour `cpu` et `io`), 4 caméras sauf indication. L'accélération est
-le temps séquentiel divisé par le temps du mode. Détail dans `resultats/bilan_global.csv`.
+Médianes de 3 répétitions (5 pour `cpu` local), 4 caméras sauf indication. L'accélération est
+le temps séquentiel divisé par le temps du mode. Machine : 20 cœurs logiques (`os.cpu_count()`).
+Détail dans `resultats/bilan_global.csv`.
 
-### Charges contrôlées (illustration de la théorie)
-| Charge | Séquentiel | Threads | Processus |
-|---|---|---|---|
-| `cpu` (Python pur), 20 images | 21,68 s | 1,43x | 2,44x |
-| `io` (attente), 20 images | 35,08 s | 3,65x | 3,35x |
-
-### Charge YOLO (cas réel)
+### Charges contrôlées (illustration de la théorie), 20 images par caméra
 | Scénario | Séquentiel | Threads | Processus |
 |---|---|---|---|
-| Local, 2 caméras, 40 images | 14,40 s | 1,58x | 0,98x |
-| Local, 4 caméras, 40 images | 33,29 s | 1,51x | 1,15x |
-| Local, 8 caméras, 40 images | 77,56 s | 1,33x | 1,26x |
-| Réseau, 4 clients, 40 images | 28,66 s | 1,25x | 1,04x |
+| Local, `cpu` (Python pur) | 21,68 s | 1,43x | 2,44x |
+| Réseau, `cpu` | 22,58 s | 1,49x | 2,28x |
+| Local, `io` (attente) | 35,08 s | 3,65x | 3,35x |
+| Réseau, `io` | 35,96 s | 3,67x | 3,51x |
+
+### Charge YOLO (cas réel), 40 images par caméra sauf indication
+| Scénario | Séquentiel | Threads | Processus |
+|---|---|---|---|
+| Local, 2 caméras | 12,90 s | 1,34x | 0,92x |
+| Local, 4 caméras | 34,19 s | 1,66x | 1,33x |
+| Local, 8 caméras | 81,57 s | 1,40x | 1,35x |
+| Local, 4 caméras, 120 images | 129,23 s | 1,72x | 1,61x |
+| Réseau, 4 clients | 33,94 s | 1,48x | 1,22x |
 
 Dans tous les scénarios, les totaux (véhicules, piétons, conflits) sont identiques dans les trois modes.
 Démonstration de la section critique : sans verrou 2220 au lieu de 8000, avec verrou 8000.
 
+### Test du plafond avec YOLO : limiter les threads internes de PyTorch
+`TORCH_THREADS=1`, 4 caméras, 40 images : threads 1,61x, processus 1,27x, contre 1,66x et 1,33x
+sans limite. Aucune différence notable : l'hypothèse « PyTorch sature les cœurs » n'est pas confirmée
+(la machine a 20 cœurs logiques pour 4 caméras).
+
 ## Analyse
-- **Python pur (`cpu`)** : les processus (2,44x) battent nettement les threads (1,43x). Les threads gagnent quand même un peu car la lecture et le décodage de la vidéo (OpenCV) libèrent le GIL ; seule la partie en Python pur est sérialisée par le GIL.
-- **Attente (`io`)** : le GIL est libéré pendant l'attente, donc threads (3,65x) et processus (3,35x) approchent le maximum théorique de 4x pour 4 caméras. Les threads sont légèrement meilleurs car ils coûtent moins cher à créer.
-- **YOLO** : PyTorch libère le GIL, les threads sont plus efficaces que les processus dans les 4 scénarios (le rechargement du modèle et la création des processus pénalisent ces derniers). Avec 2 caméras, les processus n'apportent aucun gain (0,98x) car le surcoût est comparable au travail à répartir. Avec 8 caméras l'écart se réduit (1,33x contre 1,26x) mais reste dans la marge de bruit (écarts types de 3 à 4 s).
-- **Plafond du gain (~1,5x avec YOLO)** : hypothèse non démontrée, PyTorch utilise déjà plusieurs cœurs pour une seule inférence, donc plusieurs inférences simultanées saturent le processeur. Test possible : `$env:TORCH_THREADS="1"` limite les threads internes de PyTorch.
-- Le chargement du modèle (une copie par thread ou processus) est compté dans les mesures.
-- Les mesures varient d'une série à l'autre (par exemple threads à 4 caméras : 1,39x puis 1,51x) : il faut lire les ordres de grandeur, pas les décimales.
+- **Python pur (`cpu`)** : les processus (2,44x) battent nettement les threads (1,43x). Les threads gagnent quand même un peu car la lecture et le décodage de la vidéo (OpenCV) libèrent le GIL ; seule la partie en Python pur est sérialisée. Le gain des processus reste sous 4x : leur démarrage (nouvel interpréteur, import d'OpenCV) est compté dans la mesure.
+- **Attente (`io`)** : le GIL est libéré pendant l'attente, donc threads (3,65x) et processus (3,35x) approchent le maximum de 4x pour 4 caméras. Les threads sont légèrement meilleurs car ils coûtent moins cher à créer.
+- **YOLO** : PyTorch libère le GIL, les threads sont aussi bons ou meilleurs que les processus dans les 5 scénarios. Les processus paient la création, le rechargement du modèle et la sérialisation. Avec 2 caméras, ils n'apportent aucun gain (0,92x) : le surcoût est comparable au travail à répartir. Avec 8 caméras et avec 120 images, l'écart devient faible et reste dans la marge de bruit (écarts types de 1 à 5 s) : les deux modes sont équivalents.
+- **Plafond du gain (~1,5x à 1,7x avec YOLO)** : cause non établie. Limiter les threads de PyTorch ne change rien. Hypothèse suivante : une grande part du temps n'est pas de la détection mais de la lecture vidéo (le fichier est rouvert à chaque image). `python profil_etapes.py` mesure le temps de chaque étape pour le vérifier.
+- Les mesures varient d'une série à l'autre : il faut lire les ordres de grandeur, pas les décimales.
 
 ## Limites et pistes d'amélioration
 - Images envoyées par `pickle` (acceptable en local, à remplacer par un format sûr en production).
