@@ -1,0 +1,10 @@
+repetition,mode,temps_s
+1,sequentiel,32.877
+2,sequentiel,28.379
+3,sequentiel,28.662
+1,threads,22.879
+2,threads,20.102
+3,threads,24.410
+1,processus,29.690
+2,processus,27.483
+3,processus,23.475
