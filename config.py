@@ -15,7 +15,7 @@ HAUTEUR = 240
 # "cpu"  : calcul en Python pur (garde le GIL)          -> processus >> threads
 # "io"   : attente simulée (sleep, libère le GIL)       -> threads et processus gagnent
 # Choix par variable d'environnement (héritée par les processus fils et le serveur) :
-#   PowerShell : $env:CHARGE="cpu"      Linux/macOS : CHARGE=cpu python ...
+#   PowerShell : $env:CHARGE="cpu"    
 CHARGE = os.environ.get("CHARGE", "yolo").lower()
 if CHARGE not in ("yolo", "cpu", "io"):
     raise ValueError(f"CHARGE doit valoir yolo, cpu ou io (reçu : {CHARGE!r})")
