@@ -47,12 +47,15 @@ def _detecter_simule(image):
         # Attente (comme une requête réseau ou disque) : le GIL est libéré.
         time.sleep(config.CHARGE_IO_SECONDES)
 
-    valeur = int(image[0, 0, 0])
+    valeur = int(image[0, 0, 0]) 
+    """valeur entre 0 et 255"""
     detections = [("car", 0.9, (0, 0, 10, 10))] * (valeur % 5)
     if valeur % 7 == 0:                              # un piéton, parfois
         detections.append(("person", 0.8, (5, 5, 15, 15)))
     return detections
-
+"""Ces charges simulées isolent l'effet du GIL. En cpu, une boucle Python pure de 2 millions d'itérations garde le GIL :
+ seuls les processus accélèrent. En io, un sleep de 0,3 s libère le GIL : threads et processus gagnent.
+   Les détections sont fabriquées à partir d'un pixel de l'image, donc reproductibles, ce qui prouve que les trois modes calculent la même chose."""
 
 def detecter(image):
     """Retourne la liste des détections de l'image."""

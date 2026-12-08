@@ -29,6 +29,7 @@ def attendre_serveur(hote, port, delai=15.0):
     while time.time() < fin:
         try:
             socket.create_connection((hote, port), timeout=0.5).close()
+            """remplace socket.socket , connect et close c'est un raccourci"""
             return
         except OSError:
             time.sleep(0.2)

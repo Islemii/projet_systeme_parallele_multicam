@@ -29,6 +29,9 @@ def capturer_image(num_camera, num_image):
 
     nb_total = int(capture.get(cv2.CAP_PROP_FRAME_COUNT)) or 1
     capture.set(cv2.CAP_PROP_POS_FRAMES, (DECALAGE * num_camera + num_image) % nb_total)
+    """Exemple avec une vidéo de 900 images, caméra 2, image numéro 10 : (30 × 2 + 10) % 900 = 70. (%900= modulo(900) pour rester dans la video commen une boucle)
+      Le lecteur se place sur l'image 70.
+    """
     ok, image = capture.read()
     capture.release()
     if not ok:

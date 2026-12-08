@@ -38,12 +38,16 @@ def main():
 
     total = t_lecture + t_detection + t_analyse
     print(f"Charge = {config.CHARGE}, {args.images} images, caméra {args.camera}")
-    print(f"{'Étape':<26}{'ms / image':>11}{'Part':>8}")
+    print(f"{'Étape':<26}{'ms / image':>11}{'Part':>8}") 
+    """L'en-tête. Les formats règlent l'alignement """
+
     for nom, t in (("Lecture vidéo (OpenCV)", t_lecture),
                    ("Détection", t_detection),
                    ("Analyse (Python pur)", t_analyse)):
         print(f"{nom:<26}{1000 * t / args.images:>11.1f}{100 * t / total:>7.0f}%")
-
+        """Expression	                                    Calcul	                                                                           Sens
+            1000 * t / args.images	                   t est en secondes. On divise par le nombre d'images, puis on multiplie par 1000	     millisecondes par image
+            100 * t / total	                            la part de cette étape dans le total	                                              pourcentage"""
 
 if __name__ == "__main__":
     main()

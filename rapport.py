@@ -16,6 +16,9 @@ def resumer(mesures):
         lignes.append((mode, mediane, statistics.pstdev(durees), reference / mediane))
     return lignes
 
+    """ pstdev(durees) : écart type : à quel point les répétitions varient
+        l'accélération= reference / mediane  =  medianesequentiel / medianemode
+    """
 
 def afficher(lignes, nb_repetitions):
     print(f"\n{'Mode':<12}{'Médiane (s)':>12}{'Écart type':>12}{'Accélération':>14}"

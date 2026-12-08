@@ -25,6 +25,7 @@ def main():
     parseur.add_argument("--images", type=int, default=config.NB_IMAGES)
     parseur.add_argument("--repetitions", type=int, default=3)
     args = parseur.parse_args()
+    """exemple python comparatif_local.py --cameras 8 --images 40 --repetitions 5"""
 
     print(f"{args.cameras} caméras x {args.images} images, charge = {config.CHARGE}"
           + (f", modèle = {config.MODELE_YOLO}" if config.CHARGE == "yolo" else ""))
