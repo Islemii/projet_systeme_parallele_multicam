@@ -29,31 +29,34 @@ Il n'y a qu'une vidéo (`demo.mp4`). L'image `i` de la caméra `c` est l'image `
 vidéo : chaque caméra voit des images différentes (voir `camera.py`). Ce sont de fausses caméras.
 
 ## Structure du projet
-```
 projet_multicam/
-├── config.py              paramètres (vidéo, caméras, images, modèle, port, CHARGE)
-├── camera.py              lit une image de la vidéo pour une caméra donnée
-├── detecteur.py           détection : YOLO ou charge simulée (cpu / io)
-├── analyse.py             analyse en Python pur des détections
-├── compteurs.py           totaux partagés + verrou (section critique)
-├── traitement.py          chaîne complète pour UNE caméra (commune aux 3 modes)
+├── config.py                  paramètres (vidéo, caméras, images, modèle, port, CHARGE)
+├── camera.py                  lit une image de la vidéo pour une caméra donnée
+├── detecteur.py               détection : YOLO ou charge simulée (cpu / io)
+├── analyse.py                 analyse en Python pur des détections
+├── compteurs.py               totaux partagés + verrou (section critique)
+├── traitement.py              chaîne complète pour UNE caméra (commune aux 3 modes)
 │
-├── sequentiel.py          mode 1 : séquentiel
-├── mode_threads.py        mode 2 : threading.Thread
-├── mode_processus.py      mode 3 : mp.Process + mp.Queue
-├── comparatif_local.py    compare les 3 modes (répétitions, médiane, écart type)
+├── sequentiel.py              mode 1 : séquentiel
+├── mode_threads.py            mode 2 : threading.Thread
+├── mode_processus.py          mode 3 : mp.Process + mp.Queue
+├── comparatif_local.py        compare les 3 modes (répétitions, médiane, écart type)
 │
-├── reseau.py              envoi/réception de messages sur socket TCP (taille + pickle)
-├── serveur.py             serveur TCP : --mode sequentiel | threads | processus
-├── client.py              client TCP = une caméra
-├── comparatif_reseau.py   compare les 3 modes du serveur
+├── reseau.py                  envoi/réception de messages sur socket TCP (taille + pickle)
+├── serveur.py                 serveur TCP : --mode sequentiel | threads | processus
+├── client.py                  client TCP = une caméra
+├── comparatif_reseau.py       compare les 3 modes du serveur
 │
-├── rapport.py             statistiques et CSV (utilisé par les deux comparatifs)
-├── profil_etapes.py       temps de chaque étape (lecture, détection, analyse)
-├── bilan.py               regroupe tous les CSV de resultats/ en un tableau
+├── rapport.py                 statistiques et CSV (utilisé par les deux comparatifs)
+├── bilan.py                   regroupe tous les CSV de resultats/ en un tableau
+├── graphiques.py              graphiques PNG à partir de bilan_global.csv
+├── profil_etapes.py           temps de chaque étape (lecture, détection, analyse)
 ├── demo_section_critique.py   démonstration : compteur partagé sans / avec verrou
-└── tests/test_projet.py   tests unittest
-```
+│
+├── requirements.txt           ultralytics, opencv-python, numpy (ajouter matplotlib)
+└── tests/
+    ├── test_projet.py         tests des briques (analyse, caméra, compteurs, réseau)
+    └── test_rapport.py        tests de rapport.py et cas limites d'analyse.py
 
 ## Lancement
 ```
@@ -124,9 +127,9 @@ Détail dans `resultats/bilan_global.csv`.
 ### Charges contrôlées (illustration de la théorie), 20 images par caméra
 | Scénario | Séquentiel | Threads | Processus |
 |---|---|---|---|
-| Local, `cpu` (Python pur) | 21,68 s | 1,43x | 2,44x |
+| Local, `cpu` (Python pur) | 22,58 s | 1,50x | 2,49x |
 | Réseau, `cpu` | 22,58 s | 1,49x | 2,28x |
-| Local, `io` (attente) | 35,08 s | 3,65x | 3,35x |
+| Local, `io` (attente) | 35,56 s | 3,58x | 3,33x |
 | Réseau, `io` | 35,96 s | 3,67x | 3,51x |
 
 ### Charge YOLO (cas réel), 40 images par caméra sauf indication
@@ -147,10 +150,10 @@ sans limite. Aucune différence notable : l'hypothèse « PyTorch sature les cœ
 (la machine a 20 cœurs logiques pour 4 caméras).
 
 ## Analyse
-- **Python pur (`cpu`)** : les processus (2,44x) battent nettement les threads (1,43x). Les threads gagnent quand même un peu car la lecture et le décodage de la vidéo (OpenCV) libèrent le GIL ; seule la partie en Python pur est sérialisée. Le gain des processus reste sous 4x : leur démarrage (nouvel interpréteur, import d'OpenCV) est compté dans la mesure.
-- **Attente (`io`)** : le GIL est libéré pendant l'attente, donc threads (3,65x) et processus (3,35x) approchent le maximum de 4x pour 4 caméras. Les threads sont légèrement meilleurs car ils coûtent moins cher à créer.
+- **Python pur (`cpu`)** : les processus (2,49x) battent nettement les threads (1,50x). Les threads gagnent quand même un peu car la lecture et le décodage de la vidéo (OpenCV) libèrent le GIL ; seule la partie en Python pur est sérialisée. Le gain des processus reste sous 4x : leur démarrage (nouvel interpréteur, import d'OpenCV) est compté dans la mesure.
+- **Attente (`io`)** : le GIL est libéré pendant l'attente, donc threads (3,58x) et processus (3,33x) approchent le maximum de 4x pour 4 caméras. Les threads sont légèrement meilleurs car ils coûtent moins cher à créer.
 - **YOLO** : PyTorch libère le GIL, les threads sont aussi bons ou meilleurs que les processus dans les 5 scénarios. Les processus paient la création, le rechargement du modèle et la sérialisation. Avec 2 caméras, ils n'apportent aucun gain (0,92x) : le surcoût est comparable au travail à répartir. Avec 8 caméras et avec 120 images, l'écart devient faible et reste dans la marge de bruit (écarts types de 1 à 5 s) : les deux modes sont équivalents.
-- **Plafond du gain (~1,5x à 1,7x avec YOLO)** : cause non établie. Limiter les threads de PyTorch ne change rien. Hypothèse suivante : une grande part du temps n'est pas de la détection mais de la lecture vidéo (le fichier est rouvert à chaque image). `python profil_etapes.py` mesure le temps de chaque étape pour le vérifier.
+- **Plafond du gain (~1,5x à 1,7x avec YOLO)** : `profil_etapes.py` (séquentiel, 1 caméra, 40 images) donne 123 ms par image pour la lecture vidéo (75 %), 41 ms pour la détection YOLO (25 %) et un temps nul pour l'analyse. Le temps est donc dominé par la lecture vidéo (le fichier est rouvert et repositionné à chaque image), pas par YOLO. Ce n'est pas la preuve que cette étape empêche le passage à l'échelle (les threads et les processus plafonnent tous les deux), mais c'est la piste la plus solide ; limiter les threads de PyTorch ne change rien. Pour la confirmer : mettre les images en cache en mémoire et vérifier que l'accélération augmente.
 - Les mesures varient d'une série à l'autre : il faut lire les ordres de grandeur, pas les décimales.
 
 ## Limites et pistes d'amélioration
